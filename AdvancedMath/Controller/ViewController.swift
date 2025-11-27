@@ -1,0 +1,227 @@
+//
+//  ViewController.swift
+//  AdvancedMath
+//
+//  Created by diana on 24.11.2025.
+//
+
+import UIKit
+
+class ViewController: UIViewController {
+    
+    @IBOutlet weak var scoreLabel: UILabel!
+    @IBOutlet weak var problemLabel: UILabel!
+    @IBOutlet weak var timerContainer: UIView!
+    @IBOutlet weak var timerLabel: UILabel!
+    @IBOutlet weak var progressView: UIProgressView!
+    @IBOutlet weak var resultField: UITextField!
+    @IBOutlet weak var submitButton: UIButton!
+    @IBOutlet weak var restartButton: UIButton!
+    @IBOutlet weak var segmentedControl: UISegmentedControl!
+    
+    var timer: Timer?
+    var countDown: Int = 30
+    var result: Double?
+    var score: Int = 0
+    var range = [0...9, 10...99, 100...999]
+    var scoreAmount =  [1,2,3]
+    
+    var navigationBarPreviousTintColor: UIColor?
+    
+    
+    static let userScoreKey: String = "usetScore"
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        
+        setupUI()
+        generateProblem()
+        
+    }
+    
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        
+        navigationBarPreviousTintColor = navigationController?.navigationBar.tintColor
+        navigationController?.navigationBar.tintColor = .white
+    }
+    
+    
+    
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        scheduleTimer()
+    }
+    
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        
+        navigationController?.navigationBar.tintColor = navigationBarPreviousTintColor
+    }
+    
+    
+    
+    func setupUI() {
+        timerContainer.layer.cornerRadius = 5
+        resultField.keyboardType = .decimalPad
+    }
+    
+    func generateProblem() {
+        
+        let selectedIndex: Int = segmentedControl.selectedSegmentIndex
+        let range = range[selectedIndex]
+        let firstDigit = Int.random(in: 0...9)
+        
+        let arithmeticOperation: String = ["+", "-", "x", "/"].randomElement()!
+        
+        
+        var startingInteger: Int = range.lowerBound
+        var endingInteger: Int = range.upperBound
+        if arithmeticOperation == "/" && startingInteger == 0 {
+            startingInteger = 1
+        } else if arithmeticOperation == "-"{
+            endingInteger = firstDigit
+        }
+        
+        let secondDigit = Int.random(in: startingInteger...endingInteger)
+        problemLabel.text = "\(firstDigit) \(arithmeticOperation) \(secondDigit) ="
+        
+        
+        switch arithmeticOperation {
+        case "+":
+            result = Double(firstDigit +  secondDigit)
+        case "-":
+            result = Double(firstDigit - secondDigit)
+        case "x":
+            result = Double(firstDigit * secondDigit)
+        case "/":
+            result = Double(firstDigit) / Double (secondDigit)
+        default:
+            result = nil
+        }
+    }
+    
+    func scheduleTimer() {
+        countDown = 3
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(updateTimerUI) , userInfo: nil, repeats: true)
+    }
+    
+    @objc
+    func updateTimerUI() {
+        countDown -= 1
+        
+        let seconds: String  = String(format: "%02d", countDown)
+        
+        timerLabel.text  = "00: \(seconds)"
+        progressView.progress = Float(30 - countDown) / 30
+        print("progressView.progress: \(progressView.progress)")
+        
+        
+        if countDown <= 0 {
+            finishTheGame()
+            
+        }
+    }
+    
+    
+    @IBAction func submitPressed(_ sender: Any) {
+        
+        guard let text = resultField.text else {
+            print("Text is nil")
+            return
+        }
+        
+        guard !text.isEmpty else {
+            print("Text is empty")
+            return
+        }
+        guard let result = Double(text) else {
+            print("Couldn't convert text: \(text) to Double")
+            return
+        }
+        
+        if result == self.result {
+            print("Correct Answer")
+            let selectedIndex = segmentedControl.selectedSegmentIndex
+            score += scoreAmount[selectedIndex]
+            scoreLabel.text = "Score: \(score)"
+        } else {
+            print("Incorrect Answer")
+        }
+        
+        generateProblem()
+        resultField.text = nil
+    }
+    @IBAction func restartPressed(_ sender: Any) {
+        restart()
+        
+    }
+    func restart() {
+        score = 0
+        scoreLabel.text = "Score: 0"
+        
+        generateProblem()
+        
+        scheduleTimer()
+        
+        resultField.isEnabled = true
+        submitButton.isEnabled = true
+    }
+    @IBAction func segmentedChanged(_ sender: UISegmentedControl) {
+        
+        restart()
+    }
+    
+    func finishTheGame(){
+        timer?.invalidate()
+        resultField.isEnabled = false
+        submitButton.isEnabled = false
+        
+        askForName()
+    }
+    
+    
+    func askForName(){
+        let alertController = UIAlertController(title: "Game is Over!", message: "Save your score: \(score)", preferredStyle: .alert)
+        alertController.addTextField {textField in
+            textField.placeholder = "Enter your name"
+        }
+        
+        let saveAction = UIAlertAction(title: "Save", style: .default) {_ in
+            guard let textField = alertController.textFields?.first else {
+                print("TextField is absent")
+                return
+            }
+            guard let text = textField.text, !text.isEmpty else {
+                print("Text is nil or empty")
+                return
+            }
+            print("Name: \(text)")
+            
+            self.saveUserScore(name: text)
+        }
+        alertController.addAction(saveAction)
+        
+        let cancelAction = UIAlertAction(title: "Cancel", style: .cancel)
+        alertController.addAction(cancelAction)
+        
+        
+        present(alertController, animated: true)
+    }
+    
+    
+    func saveUserScore(name: String){
+        let userScore: [String: Any] = ["name": name, "score": score]
+        let userScoreArray: [[String: Any]] = getUserScoreArray() + [userScore]
+        let userDefaults = UserDefaults.standard
+        userDefaults.set(userScore, forKey: ViewController.userScoreKey)
+    }
+    
+    func getUserScoreArray() -> [[String: Any]] {
+        let userDefaults = UserDefaults.standard
+        let array = userDefaults.array(forKey: ViewController.userScoreKey) as? [[String: Any]]
+        return array ?? []
+    }
+    
+}
